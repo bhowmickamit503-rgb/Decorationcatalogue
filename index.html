@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ডেকোরেশন ক্যাটালগ</title>
+<style>
+:root{--bg:#fbfaf7;--card:#fff;--ink:#2a1420;--line:#e4d9dd;--main:#8c1c4a;--gold:#e8a317}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1d1218;--card:#2a1b23;--ink:#f6ecef;--line:#47323d;--main:#c0396f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--main);color:#fff;padding:14px;border-bottom:6px solid var(--gold)}
+h1{margin:0;font-size:1.3rem}
+main{max-width:900px;margin:auto;padding:12px}
+input,textarea,button{font:inherit;width:100%;padding:11px;margin:5px 0;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{background:var(--main);color:#fff;border:0}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px 14px 4px 4px;overflow:hidden}
+article img{width:100%;display:block}
+article div{padding:12px}
+.price{font-size:1.4rem;font-weight:700}
+a{color:inherit;overflow-wrap:anywhere}
+p{white-space:pre-line;margin:6px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>ডেকোরেশন ক্যাটালগ</h1></header>
+<main>
+<section id="login">
+  <input id="email" type="email" placeholder="ইমেইল">
+  <input id="pass" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)">
+  <button id="in">লগইন করুন</button>
+  <button id="up" class="alt">নতুন অ্যাকাউন্ট খুলুন</button>
+</section>
+<p id="msg" role="status"></p>
+<section id="app" hidden>
+  <details id="owner" hidden>
+    <summary>বন্ধুদের অ্যাক্সেস</summary>
+    <input id="friend" type="email" placeholder="বন্ধুর ইমেইল">
+    <button id="give">অ্যাক্সেস দিন</button>
+    <div id="friends"></div>
+  </details>
+  <details id="form">
+    <summary>ছবি যোগ বা এডিট করুন</summary>
+    <input id="photo" type="file" accept="image/*">
+    <input id="title" placeholder="নাম (যেমন: বিয়ের মণ্ডপ)">
+    <input id="price" placeholder="দাম (যেমন: ₹25,000)">
+    <input id="link" placeholder="ওয়েবসাইট লিংক">
+    <textarea id="items" rows="4" placeholder="কাজটাতে কি কি লাগবে"></textarea>
+    <button id="save">সেভ করুন</button>
+  </details>
+  <input id="search" placeholder="খুঁজুন: মণ্ডপ, স্টেজ...">
+  <div id="grid"></div>
+  <button id="out" class="alt">লগআউট</button>
+</section>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,addDoc,setDoc,updateDoc,deleteDoc,getDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ১) Firebase থেকে পাওয়া আপনার কনফিগ এখানে বসান
+const config={apiKey:"AIzaSyC1zlO6Ig55Mz2k5hz6xKZBjG3ne9-ATnw",authDomain:"decoration-catalogue.firebaseapp.com",projectId:"decoration-catalogue",appId:"1:531019467942:web:d3e27474bcc872f9aaf867"};
+// ২) আপনার নিজের ইমেইল (ছোট হাতের অক্ষরে)
+const OWNER="amitbhowmick2208@gmail.com";
+
+const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+let me,cards=[],editing=null,stops=[];
+const say=t=>$("msg").textContent=t;
+const run=fn=>async()=>{try{await fn()}catch(e){say("হলো না: "+e.message)}};
+
+$("in").onclick=run(()=>signInWithEmailAndPassword(auth,$("email").value.trim(),$("pass").value));
+$("up").onclick=run(async()=>{
+  const c=await createUserWithEmailAndPassword(auth,$("email").value.trim(),$("pass").value);
+  await sendEmailVerification(c.user);
+  say("ইমেইলে পাঠানো লিংকে ক্লিক করুন (স্প্যামও দেখুন), তারপর লগইন করুন।");
+  await signOut(auth);
+});
+$("out").onclick=()=>signOut(auth);
+
+onAuthStateChanged(auth,async user=>{
+  stops.forEach(s=>s());stops=[];
+  me=user;$("app").hidden=true;$("login").hidden=!!user;$("grid").innerHTML="";
+  if(!user)return;
+  const mail=user.email.toLowerCase(),boss=mail===OWNER;
+  const deny=t=>{say(t);$("login").hidden=false};
+  if(!user.emailVerified)return deny("আগে ইমেইল ভেরিফাই করুন, তারপর আবার লগইন করুন।");
+  try{
+    if(!boss&&!(await getDoc(doc(db,"allowed",mail))).exists())return deny("আপনার অ্যাক্সেস নেই। মালিককে বলুন।");
+  }catch(e){return deny("হলো না: "+e.message)}
+  say("");$("app").hidden=false;$("owner").hidden=!boss;
+  stops.push(onSnapshot(collection(db,"cards"),s=>{cards=s.docs.map(d=>({id:d.id,...d.data()}));draw()},e=>say(e.message)));
+  if(boss)stops.push(onSnapshot(collection(db,"allowed"),s=>{
+    $("friends").replaceChildren(...s.docs.map(d=>btn(d.id+" (সরান)",run(()=>deleteDoc(d.ref)))));
+  }));
+});
+
+$("give").onclick=run(async()=>{
+  const m=$("friend").value.trim().toLowerCase();
+  if(!m)return;
+  await setDoc(doc(db,"allowed",m),{at:Date.now()});
+  $("friend").value="";say("অ্যাক্সেস দেওয়া হলো।");
+});
+
+function btn(text,fn){const b=document.createElement("button");b.className="alt";b.textContent=text;b.onclick=fn;return b}
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+
+// ছবি ছোট করে সেভ করা হয়, তাই আলাদা স্টোরেজ লাগে না
+async function shrink(file){
+  const img=await createImageBitmap(file),k=Math.min(1,1100/Math.max(img.width,img.height));
+  const c=document.createElement("canvas");c.width=img.width*k;c.height=img.height*k;
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  let q=.8,out=c.toDataURL("image/jpeg",q);
+  while(out.length>900000&&q>.3)out=c.toDataURL("image/jpeg",q-=.1);
+  return out;
+}
+
+$("save").onclick=run(async()=>{
+  const file=$("photo").files[0];
+  if(!editing&&!file)return say("আগে একটা ছবি বাছুন।");
+  const data={title:$("title").value,price:$("price").value,link:$("link").value.trim(),items:$("items").value};
+  if(file)data.photo=await shrink(file);
+  $("save").disabled=true;
+  try{
+    if(editing)await updateDoc(doc(db,"cards",editing),data);
+    else await addDoc(collection(db,"cards"),{...data,by:me.uid,at:Date.now()});
+    editing=null;["photo","title","price","link","items"].forEach(i=>$(i).value="");
+    $("form").open=false;say("সেভ হয়েছে।");
+  }finally{$("save").disabled=false}
+});
+
+function draw(){
+  const q=$("search").value.toLowerCase();
+  const list=cards.filter(c=>(c.title+c.items).toLowerCase().includes(q)).sort((a,b)=>b.at-a.at);
+  $("grid").replaceChildren(...list.map(c=>{
+    const a=document.createElement("article"),img=new Image(),d=document.createElement("div");
+    img.src=c.photo;img.alt=c.title;
+    d.append(el("strong",c.title),el("p",c.price,"price"),el("p",c.items));
+    if(c.link){const l=el("a",c.link);l.href=/^https?:/i.test(c.link)?c.link:"https://"+c.link;l.target="_blank";l.rel="noopener";d.append(l)}
+    if(c.by===me.uid||me.email.toLowerCase()===OWNER)d.append(
+      btn("এডিট",()=>{editing=c.id;for(const k of ["title","price","link","items"])$(k).value=c[k];$("form").open=true;$("form").scrollIntoView()}),
+      btn("মুছুন",run(async()=>{const k="del"+c.id;if(draw.armed!==k){draw.armed=k;return say("মুছতে আবার 'মুছুন' চাপুন।")}await deleteDoc(doc(db,"cards",c.id));say("মোছা হলো।")})));
+    a.append(img,d);return a;
+  }));
+}
+$("search").oninput=draw;
+</script>
+</body>
+</html>
