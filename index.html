@@ -1,12 +1,11 @@
 <!doctype html>
-<html lang="bn">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ডেকোরেশন ক্যাটালগ</title>
+<title>Decoration Catalogue</title>
 <style>
-:root{--bg:#fbfaf7;--card:#fff;--ink:#2a1420;--line:#e4d9dd;--main:#8c1c4a;--gold:#e8a317}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1d1218;--card:#2a1b23;--ink:#f6ecef;--line:#47323d;--main:#c0396f}}
+:root{color-scheme:dark;--bg:#0f0d0b;--card:#1a1713;--ink:#f5efe2;--line:#4a3d22;--gold:#d4af37;--gold2:#f3dc8b}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 header{background:var(--main);color:#fff;padding:14px;border-bottom:6px solid var(--gold)}
@@ -23,37 +22,47 @@ article div{padding:12px}
 a{color:inherit;overflow-wrap:anywhere}
 p{white-space:pre-line;margin:6px 0}
 [hidden]{display:none!important}
+body{background:radial-gradient(circle at top,#2a2214,var(--bg) 60%) fixed}
+header{background:linear-gradient(135deg,#17130d,#2c2312);color:var(--gold2);border-bottom:2px solid var(--gold);text-align:center;padding:22px 14px}
+h1{font-family:Georgia,serif;font-size:1.6rem;letter-spacing:.5px}
+input,textarea,button{border-radius:12px}
+input:focus,textarea:focus{outline:2px solid var(--gold);border-color:transparent}
+button{background:linear-gradient(135deg,var(--gold2),var(--gold));color:#1b1406;border:0;font-weight:700}
+button.alt{background:transparent;color:var(--gold2);border:1px solid var(--gold)}
+summary{color:var(--gold2);padding:10px 0;font-weight:600}
+article{border-radius:18px;box-shadow:0 8px 24px #0009}
+.price{color:var(--gold2)}
 </style>
 </head>
 <body>
-<header><h1>ডেকোরেশন ক্যাটালগ</h1></header>
+<header><h1>Decoration Catalogue</h1></header>
 <main>
 <section id="login">
-  <input id="email" type="email" placeholder="ইমেইল">
-  <input id="pass" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)">
-  <button id="in">লগইন করুন</button>
-  <button id="up" class="alt">নতুন অ্যাকাউন্ট খুলুন</button>
+  <input id="email" type="email" placeholder="Email">
+  <input id="pass" type="password" placeholder="Password (at least 6 characters)">
+  <button id="in">Log in</button>
+  <button id="up" class="alt">Create new account</button>
 </section>
 <p id="msg" role="status"></p>
 <section id="app" hidden>
   <details id="owner" hidden>
-    <summary>বন্ধুদের অ্যাক্সেস</summary>
-    <input id="friend" type="email" placeholder="বন্ধুর ইমেইল">
-    <button id="give">অ্যাক্সেস দিন</button>
+    <summary>Friends’ access</summary>
+    <input id="friend" type="email" placeholder="Friend’s email">
+    <button id="give">Give access</button>
     <div id="friends"></div>
   </details>
   <details id="form">
-    <summary>ছবি যোগ বা এডিট করুন</summary>
+    <summary>Add or edit a photo</summary>
     <input id="photo" type="file" accept="image/*">
-    <input id="title" placeholder="নাম (যেমন: বিয়ের মণ্ডপ)">
-    <input id="price" placeholder="দাম (যেমন: ₹25,000)">
-    <input id="link" placeholder="ওয়েবসাইট লিংক">
-    <textarea id="items" rows="4" placeholder="কাজটাতে কি কি লাগবে"></textarea>
-    <button id="save">সেভ করুন</button>
+    <input id="title" placeholder="Name (e.g. Wedding mandap)">
+    <input id="price" placeholder="Price (e.g. ₹25,000)">
+    <input id="link" placeholder="Website link">
+    <textarea id="items" rows="4" placeholder="What is needed for this work"></textarea>
+    <button id="save">Save</button>
   </details>
-  <input id="search" placeholder="খুঁজুন: মণ্ডপ, স্টেজ...">
+  <input id="search" placeholder="Search: mandap, stage...">
   <div id="grid"></div>
-  <button id="out" class="alt">লগআউট</button>
+  <button id="out" class="alt">Log out</button>
 </section>
 </main>
 <script type="module">
@@ -61,22 +70,22 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase
 import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,collection,doc,addDoc,setDoc,updateDoc,deleteDoc,getDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-// ১) Firebase থেকে পাওয়া আপনার কনফিগ এখানে বসান
+// Firebase config
 const config={apiKey:"AIzaSyC1zlO6Ig55Mz2k5hz6xKZBjG3ne9-ATnw",authDomain:"decoration-catalogue.firebaseapp.com",projectId:"decoration-catalogue",appId:"1:531019467942:web:d3e27474bcc872f9aaf867"};
-// ২) আপনার নিজের ইমেইল (ছোট হাতের অক্ষরে)
+// Owner email (lowercase)
 const OWNER="amitbhowmick2208@gmail.com";
 
 const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id);
 let me,cards=[],editing=null,stops=[];
 const say=t=>$("msg").textContent=t;
-const run=fn=>async()=>{try{await fn()}catch(e){say("হলো না: "+e.message)}};
+const run=fn=>async()=>{try{await fn()}catch(e){say("Something went wrong: "+e.message)}};
 
 $("in").onclick=run(()=>signInWithEmailAndPassword(auth,$("email").value.trim(),$("pass").value));
 $("up").onclick=run(async()=>{
   const c=await createUserWithEmailAndPassword(auth,$("email").value.trim(),$("pass").value);
   await sendEmailVerification(c.user);
-  say("ইমেইলে পাঠানো লিংকে ক্লিক করুন (স্প্যামও দেখুন), তারপর লগইন করুন।");
+  say("Click the link sent to your email (check Spam too), then log in.");
   await signOut(auth);
 });
 $("out").onclick=()=>signOut(auth);
@@ -87,14 +96,14 @@ onAuthStateChanged(auth,async user=>{
   if(!user)return;
   const mail=user.email.toLowerCase(),boss=mail===OWNER;
   const deny=t=>{say(t);$("login").hidden=false};
-  if(!user.emailVerified)return deny("আগে ইমেইল ভেরিফাই করুন, তারপর আবার লগইন করুন।");
+  if(!user.emailVerified)return deny("Please verify your email first, then log in again.");
   try{
-    if(!boss&&!(await getDoc(doc(db,"allowed",mail))).exists())return deny("আপনার অ্যাক্সেস নেই। মালিককে বলুন।");
-  }catch(e){return deny("হলো না: "+e.message)}
+    if(!boss&&!(await getDoc(doc(db,"allowed",mail))).exists())return deny("You don’t have access. Ask the owner.");
+  }catch(e){return deny("Something went wrong: "+e.message)}
   say("");$("app").hidden=false;$("owner").hidden=!boss;
   stops.push(onSnapshot(collection(db,"cards"),s=>{cards=s.docs.map(d=>({id:d.id,...d.data()}));draw()},e=>say(e.message)));
   if(boss)stops.push(onSnapshot(collection(db,"allowed"),s=>{
-    $("friends").replaceChildren(...s.docs.map(d=>btn(d.id+" (সরান)",run(()=>deleteDoc(d.ref)))));
+    $("friends").replaceChildren(...s.docs.map(d=>btn(d.id+" (remove)",run(()=>deleteDoc(d.ref)))));
   }));
 });
 
@@ -102,13 +111,13 @@ $("give").onclick=run(async()=>{
   const m=$("friend").value.trim().toLowerCase();
   if(!m)return;
   await setDoc(doc(db,"allowed",m),{at:Date.now()});
-  $("friend").value="";say("অ্যাক্সেস দেওয়া হলো।");
+  $("friend").value="";say("Access given.");
 });
 
 function btn(text,fn){const b=document.createElement("button");b.className="alt";b.textContent=text;b.onclick=fn;return b}
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 
-// ছবি ছোট করে সেভ করা হয়, তাই আলাদা স্টোরেজ লাগে না
+// Photos are shrunk, so no separate storage is needed
 async function shrink(file){
   const img=await createImageBitmap(file),k=Math.min(1,1100/Math.max(img.width,img.height));
   const c=document.createElement("canvas");c.width=img.width*k;c.height=img.height*k;
@@ -120,7 +129,7 @@ async function shrink(file){
 
 $("save").onclick=run(async()=>{
   const file=$("photo").files[0];
-  if(!editing&&!file)return say("আগে একটা ছবি বাছুন।");
+  if(!editing&&!file)return say("Choose a photo first.");
   const data={title:$("title").value,price:$("price").value,link:$("link").value.trim(),items:$("items").value};
   if(file)data.photo=await shrink(file);
   $("save").disabled=true;
@@ -128,7 +137,7 @@ $("save").onclick=run(async()=>{
     if(editing)await updateDoc(doc(db,"cards",editing),data);
     else await addDoc(collection(db,"cards"),{...data,by:me.uid,at:Date.now()});
     editing=null;["photo","title","price","link","items"].forEach(i=>$(i).value="");
-    $("form").open=false;say("সেভ হয়েছে।");
+    $("form").open=false;say("Saved.");
   }finally{$("save").disabled=false}
 });
 
@@ -141,8 +150,8 @@ function draw(){
     d.append(el("strong",c.title),el("p",c.price,"price"),el("p",c.items));
     if(c.link){const l=el("a",c.link);l.href=/^https?:/i.test(c.link)?c.link:"https://"+c.link;l.target="_blank";l.rel="noopener";d.append(l)}
     if(c.by===me.uid||me.email.toLowerCase()===OWNER)d.append(
-      btn("এডিট",()=>{editing=c.id;for(const k of ["title","price","link","items"])$(k).value=c[k];$("form").open=true;$("form").scrollIntoView()}),
-      btn("মুছুন",run(async()=>{const k="del"+c.id;if(draw.armed!==k){draw.armed=k;return say("মুছতে আবার 'মুছুন' চাপুন।")}await deleteDoc(doc(db,"cards",c.id));say("মোছা হলো।")})));
+      btn("Edit",()=>{editing=c.id;for(const k of ["title","price","link","items"])$(k).value=c[k];$("form").open=true;$("form").scrollIntoView()}),
+      btn("Delete",run(async()=>{const k="del"+c.id;if(draw.armed!==k){draw.armed=k;return say("Tap Delete again to delete.")}await deleteDoc(doc(db,"cards",c.id));say("Deleted.")})));
     a.append(img,d);return a;
   }));
 }
