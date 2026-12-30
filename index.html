@@ -32,6 +32,9 @@ button.alt{background:transparent;color:var(--gold2);border:1px solid var(--gold
 summary{color:var(--gold2);padding:10px 0;font-weight:600}
 article{border-radius:18px;box-shadow:0 8px 24px #0009}
 .price{color:var(--gold2)}
+article .pics{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:0}
+.pics img{flex:0 0 100%;scroll-snap-align:start;align-self:flex-start}
+article small{display:block;color:var(--gold2)}
 </style>
 </head>
 <body>
@@ -53,7 +56,8 @@ article{border-radius:18px;box-shadow:0 8px 24px #0009}
   </details>
   <details id="form">
     <summary>Add or edit a photo</summary>
-    <input id="photo" type="file" accept="image/*">
+    <label for="photo">Photos (up to 5 per card)</label>
+    <input id="photo" type="file" accept="image/*" multiple>
     <input id="title" placeholder="Name (e.g. Wedding mandap)">
     <input id="price" placeholder="Price (e.g. ₹25,000)">
     <input id="link" placeholder="Website link">
@@ -118,22 +122,34 @@ function btn(text,fn){const b=document.createElement("button");b.className="alt"
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 
 // Photos are shrunk, so no separate storage is needed
-async function shrink(file){
-  const img=await createImageBitmap(file),k=Math.min(1,1100/Math.max(img.width,img.height));
-  const c=document.createElement("canvas");c.width=img.width*k;c.height=img.height*k;
-  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-  let q=.8,out=c.toDataURL("image/jpeg",q);
-  while(out.length>900000&&q>.3)out=c.toDataURL("image/jpeg",q-=.1);
+async function shrink(blob,limit){
+  const img=await createImageBitmap(blob);
+  let size=1100,q=.8,out;
+  do{
+    const k=Math.min(1,size/Math.max(img.width,img.height)),c=document.createElement("canvas");
+    c.width=img.width*k;c.height=img.height*k;
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    out=c.toDataURL("image/jpeg",q);
+    if(q>.5)q-=.1;else size*=.85;
+  }while(out.length>limit);
   return out;
 }
+const pics=c=>c.photos||[c.photo];
 
 $("save").onclick=run(async()=>{
-  const file=$("photo").files[0];
-  if(!editing&&!file)return say("Choose a photo first.");
+  const files=[...$("photo").files];
+  if(!editing&&!files.length)return say("Choose a photo first.");
   const data={title:$("title").value,price:$("price").value,link:$("link").value.trim(),items:$("items").value};
-  if(file)data.photo=await shrink(file);
+  const card=cards.find(c=>c.id===editing),old=card?pics(card):[];
+  if(old.length+files.length>5)return say("A card can hold up to 5 photos.");
   $("save").disabled=true;
   try{
+    if(files.length){
+      const limit=Math.floor(900000/(old.length+files.length)),all=[];
+      for(const p of old)all.push(p.length<=limit?p:await shrink(await (await fetch(p)).blob(),limit));
+      for(const f of files)all.push(await shrink(f,limit));
+      data.photos=all;data.photo="";
+    }
     if(editing)await updateDoc(doc(db,"cards",editing),data);
     else await addDoc(collection(db,"cards"),{...data,by:me.uid,at:Date.now()});
     editing=null;["photo","title","price","link","items"].forEach(i=>$(i).value="");
@@ -145,14 +161,16 @@ function draw(){
   const q=$("search").value.toLowerCase();
   const list=cards.filter(c=>(c.title+c.items).toLowerCase().includes(q)).sort((a,b)=>b.at-a.at);
   $("grid").replaceChildren(...list.map(c=>{
-    const a=document.createElement("article"),img=new Image(),d=document.createElement("div");
-    img.src=c.photo;img.alt=c.title;
+    const a=document.createElement("article"),row=document.createElement("div"),d=document.createElement("div");
+    row.className="pics";
+    row.append(...pics(c).map(p=>{const img=new Image();img.src=p;img.alt=c.title;return img}));
+    if(pics(c).length>1)d.append(el("small","Swipe for more photos ("+pics(c).length+")"));
     d.append(el("strong",c.title),el("p",c.price,"price"),el("p",c.items));
     if(c.link){const l=el("a",c.link);l.href=/^https?:/i.test(c.link)?c.link:"https://"+c.link;l.target="_blank";l.rel="noopener";d.append(l)}
     if(c.by===me.uid||me.email.toLowerCase()===OWNER)d.append(
       btn("Edit",()=>{editing=c.id;for(const k of ["title","price","link","items"])$(k).value=c[k];$("form").open=true;$("form").scrollIntoView()}),
       btn("Delete",run(async()=>{const k="del"+c.id;if(draw.armed!==k){draw.armed=k;return say("Tap Delete again to delete.")}await deleteDoc(doc(db,"cards",c.id));say("Deleted.")})));
-    a.append(img,d);return a;
+    a.append(row,d);return a;
   }));
 }
 $("search").oninput=draw;
